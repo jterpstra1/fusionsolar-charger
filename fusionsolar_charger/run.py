@@ -242,6 +242,7 @@ def main():
     tz = ha_timezone()
     hourly, state = load(STORE, {}), load(STATE, {})
     reader = None
+    retried = False
     while True:
         try:
             if reader is None:
@@ -271,9 +272,16 @@ def main():
                 month_sensors(hourly, total, tz)
                 per_month_sensors(hourly, total, tz)
             print(json.dumps(snap))
-        except Exception:
+            retried = False
+        except Exception as e:
+            had_session, reader = reader is not None, None  # force a fresh login
+            if had_session and not retried:
+                # FusionSolar sessions expire within an hour, so with long intervals this is
+                # normal: log in again now instead of losing this poll
+                print(f"Session no longer usable ({e}); logging in again.")
+                retried = True
+                continue
             traceback.print_exc()
-            reader = None  # force a fresh login next round
         wait_and_watch(interval)
 
 
